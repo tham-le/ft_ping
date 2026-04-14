@@ -3,6 +3,18 @@
 static volatile int g_running = 1;
 static volatile int g_send_now = 1;
 
+struct s_stats {
+    int sent;
+    int received;
+    double min;
+    double max;
+    double sum;
+    double sum_sq;
+    char *target;
+};
+
+static struct s_stats g_stats;
+
 static void sigint_handler(int sig) {
     (void)sig;
     g_running = 0;
@@ -33,6 +45,32 @@ static double time_diff_ms(struct timeval *start, struct timeval *end) {
            (end->tv_usec - start->tv_usec) / 1000.0;
 }
 
+static void print_stats(void) {
+    printf("\n--- %s ping statistics ---\n", g_stats.target);
+    int loss = 0;
+    if (g_stats.sent > 0)
+        loss = (int)(((g_stats.sent - g_stats.received) * 100) / g_stats.sent);
+    printf("%d packets transmitted, %d packets received, %d%% packet loss\n",
+           g_stats.sent, g_stats.received, loss);
+    if (g_stats.received > 0) {
+        double avg = g_stats.sum / g_stats.received;
+        double var = (g_stats.sum_sq / g_stats.received) - (avg * avg);
+        double stddev = sqrt(var < 0 ? 0 : var);
+        printf("round-trip min/avg/max/stddev = %.3f/%.3f/%.3f/%.3f ms\n",
+               g_stats.min, avg, g_stats.max, stddev);
+    }
+}
+
+static void update_stats(double rtt) {
+    g_stats.received++;
+    g_stats.sum += rtt;
+    g_stats.sum_sq += rtt * rtt;
+    if (rtt < g_stats.min || g_stats.received == 1)
+        g_stats.min = rtt;
+    if (rtt > g_stats.max)
+        g_stats.max = rtt;
+}
+
 static void send_ping(int sockfd, struct sockaddr_in *addr, int seq) {
     char packet[PACKET_SIZE];
     memset(packet, 0, PACKET_SIZE);
@@ -53,6 +91,7 @@ static void send_ping(int sockfd, struct sockaddr_in *addr, int seq) {
                (struct sockaddr *)addr, sizeof(*addr)) < 0) {
         perror("sendto");
     }
+    g_stats.sent++;
 }
 
 static void recv_ping(int sockfd, char *ip) {
@@ -81,6 +120,7 @@ static void recv_ping(int sockfd, char *ip) {
         struct timeval *send_time = (struct timeval *)(recv_buf + ip_header_len +
                                                        sizeof(struct icmphdr));
         double rtt = time_diff_ms(send_time, &recv_time);
+        update_stats(rtt);
 
         printf("%ld bytes from %s: icmp_seq=%d ttl=%d time=%.3f ms\n",
                bytes - ip_header_len, ip,
@@ -116,6 +156,9 @@ void ping(char *target, int flag) {
     inet_ntop(AF_INET, &addr->sin_addr, ip, INET_ADDRSTRLEN);
     printf("PING %s (%s): %d data bytes\n", target, ip, PING_DATA_SIZE);
 
+    memset(&g_stats, 0, sizeof(g_stats));
+    g_stats.target = target;
+
     struct sigaction sa;
     sa.sa_handler = sigint_handler;
     sa.sa_flags = 0;
@@ -135,7 +178,7 @@ void ping(char *target, int flag) {
         recv_ping(sockfd, ip);
     }
 
-    printf("\n");
+    print_stats();
     close(sockfd);
     freeaddrinfo(res);
 }

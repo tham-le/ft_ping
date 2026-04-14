@@ -11,6 +11,7 @@
 #include <arpa/inet.h>
 #include <netdb.h>
 #include <unistd.h>
+#include <math.h>
 #include <netinet/ip.h>
 #include <netinet/ip_icmp.h>
 

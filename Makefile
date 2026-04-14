@@ -9,7 +9,7 @@ OBJ		= $(SRC:.c=.o)
 all: $(NAME)
 
 $(NAME):	$(OBJ)
-	$(CC) $(CFLAGS) $(OBJ) -o $(NAME)
+	$(CC) $(CFLAGS) $(OBJ) -o $(NAME) -lm
 
 %.o: %.c
 	$(CC) $(CFLAGS) -c $< -o $@
