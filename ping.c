@@ -144,7 +144,7 @@ static void send_ping(int sockfd, struct sockaddr_in *addr, int seq,
         gettimeofday(tp, NULL);
     }
 
-    if (opts->pattern_len > 0)
+    if (opts->pattern_len > 0 && payload_len > (int)sizeof(struct timeval))
         fill_pattern(payload + sizeof(struct timeval),
                      payload_len - (int)sizeof(struct timeval), opts);
 
