@@ -47,7 +47,8 @@ struct s_options {
     int ip_timestamp;
 };
 
-unsigned short checksum(void *data, int len);
+#define MAX_PACKET_SIZE 65536
+
 int ping(char *target, struct s_options *opts);
 
 #endif
