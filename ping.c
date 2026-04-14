@@ -118,9 +118,9 @@ static void print_ip_header(struct iphdr *ip) {
            ntohs(ip->check), src, dst);
 }
 
-static void send_ping(int sockfd, struct sockaddr_in *addr, int seq) {
-    char packet[PACKET_SIZE];
-    memset(packet, 0, PACKET_SIZE);
+static void send_ping(int sockfd, struct sockaddr_in *addr, int seq, int packet_size) {
+    char packet[packet_size];
+    memset(packet, 0, packet_size);
 
     struct icmphdr *icmp = (struct icmphdr *)packet;
     icmp->type = ICMP_ECHO;
@@ -132,9 +132,9 @@ static void send_ping(int sockfd, struct sockaddr_in *addr, int seq) {
     gettimeofday(tp, NULL);
 
     icmp->checksum = 0;
-    icmp->checksum = checksum(packet, PACKET_SIZE);
+    icmp->checksum = checksum(packet, packet_size);
 
-    if (sendto(sockfd, packet, PACKET_SIZE, 0,
+    if (sendto(sockfd, packet, packet_size, 0,
                (struct sockaddr *)addr, sizeof(*addr)) < 0) {
         perror("sendto");
     }
@@ -142,7 +142,7 @@ static void send_ping(int sockfd, struct sockaddr_in *addr, int seq) {
 }
 
 static void recv_ping(int sockfd, char *ip, struct s_options *opts) {
-    char recv_buf[1024];
+    char recv_buf[65536];
     struct sockaddr_in recv_addr;
     socklen_t addr_len = sizeof(recv_addr);
     struct timeval recv_time;
@@ -200,6 +200,38 @@ static void recv_ping(int sockfd, char *ip, struct s_options *opts) {
     }
 }
 
+static int setup_socket(int sockfd, struct s_options *opts) {
+    if (opts->ttl > 0) {
+        if (setsockopt(sockfd, IPPROTO_IP, IP_TTL, &opts->ttl, sizeof(opts->ttl)) < 0) {
+            perror("setsockopt TTL");
+            return -1;
+        }
+    }
+    if (opts->tos > 0) {
+        if (setsockopt(sockfd, IPPROTO_IP, IP_TOS, &opts->tos, sizeof(opts->tos)) < 0) {
+            perror("setsockopt TOS");
+            return -1;
+        }
+    }
+    if (opts->flags & FLAG_ROUTE) {
+        int on = 1;
+        if (setsockopt(sockfd, SOL_SOCKET, SO_DONTROUTE, &on, sizeof(on)) < 0) {
+            perror("setsockopt SO_DONTROUTE");
+            return -1;
+        }
+    }
+    if (opts->timeout > 0) {
+        struct timeval tv;
+        tv.tv_sec = opts->timeout;
+        tv.tv_usec = 0;
+        if (setsockopt(sockfd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)) < 0) {
+            perror("setsockopt SO_RCVTIMEO");
+            return -1;
+        }
+    }
+    return 0;
+}
+
 int ping(char *target, struct s_options *opts) {
     struct addrinfo hints, *res;
     memset(&hints, 0, sizeof(hints));
@@ -221,24 +253,22 @@ int ping(char *target, struct s_options *opts) {
         return 1;
     }
 
-    if (opts->ttl > 0) {
-        if (setsockopt(sockfd, IPPROTO_IP, IP_TTL, &opts->ttl, sizeof(opts->ttl)) < 0) {
-            perror("setsockopt TTL");
-            close(sockfd);
-            freeaddrinfo(res);
-            return 1;
-        }
+    if (setup_socket(sockfd, opts) < 0) {
+        close(sockfd);
+        freeaddrinfo(res);
+        return 1;
     }
 
+    int packet_size = opts->data_size + (int)sizeof(struct icmphdr);
     char ip[INET_ADDRSTRLEN];
     inet_ntop(AF_INET, &addr->sin_addr, ip, INET_ADDRSTRLEN);
 
     if (opts->flags & FLAG_VERBOSE)
         printf("PING %s (%s): %d data bytes, id 0x%04x = %d\n",
-               target, ip, PING_DATA_SIZE,
+               target, ip, opts->data_size,
                getpid() & 0xFFFF, getpid() & 0xFFFF);
     else
-        printf("PING %s (%s): %d data bytes\n", target, ip, PING_DATA_SIZE);
+        printf("PING %s (%s): %d data bytes\n", target, ip, opts->data_size);
 
     memset(&g_stats, 0, sizeof(g_stats));
     g_stats.target = target;
@@ -252,12 +282,27 @@ int ping(char *target, struct s_options *opts) {
     sa.sa_handler = sigalrm_handler;
     sigaction(SIGALRM, &sa, NULL);
 
+    struct timeval start_time;
+    gettimeofday(&start_time, NULL);
+
     int seq = 0;
     while (g_running) {
         if (g_send_now) {
             g_send_now = 0;
-            send_ping(sockfd, addr, seq++);
+            send_ping(sockfd, addr, seq++, packet_size);
             alarm(1);
+        }
+        if (opts->count > 0 && g_stats.received >= opts->count) {
+            g_running = 0;
+            break;
+        }
+        if (opts->deadline > 0) {
+            struct timeval now;
+            gettimeofday(&now, NULL);
+            if (now.tv_sec - start_time.tv_sec >= opts->deadline) {
+                g_running = 0;
+                break;
+            }
         }
         recv_ping(sockfd, ip, opts);
     }

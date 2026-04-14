@@ -1,39 +1,28 @@
 #include "ft_ping.h"
 
-void usage() {
-    printf("Usage: ft_ping [-dnrvfqR?V] [-t TYPE] [-c NUMBER] [-i NUMBER] [-T NUM] [-w N]\n"
-           "[-W N] [-l NUMBER] [-p PATTERN] [-s NUMBER] [--address] [--echo]\n"
-           "[--mask] [--timestamp] [--type=TYPE] [--count=NUMBER] [--debug]\n"
-           "[--interval=NUMBER] [--numeric] [--ignore-routing] [--ttl=N]\n"
-           "[--tos=NUM] [--verbose] [--timeout=N] [--linger=N] [--flood]\n"
-           "[--ip-timestamp=FLAG] [--preload=NUMBER] [--pattern=PATTERN]\n"
-           "[--quiet] [--route] [--size=NUMBER] [--help] [--usage]\n");
+static void usage(void) {
+    printf("Usage: ft_ping [-nrv?] [-c NUMBER] [-s NUMBER] [-T NUM] [-w N] [-W N]\n"
+           "            [--ttl=N] [--verbose] [--numeric] [--ignore-routing]\n"
+           "            [--count=NUMBER] [--size=NUMBER] [--tos=NUM] [--timeout=N]\n"
+           "            [--linger=N] [--help] [--usage] HOST\n");
 }
 
-void help() {
-    printf("Usage: ft_ping [OPTION...] HOST ...\n"
+static void help(void) {
+    printf("Usage: ft_ping [OPTION...] HOST\n"
            "Send ICMP ECHO_REQUEST packets to network hosts.\n\n"
-           "Options controlling ICMP request type\n"
-           "    --address              send ICMP\n"
-           "    --echo                 send ICMP\n"
-           "    --mask                 same as -\n"
-           "    --timestamp            send ICMP\n"
-           "-t, --type=TYPE            send TYPE\n\n"
-           "Options valid for all request types:\n\n"
-           "-c, --count=NUMBER         stop after NUMBER replies\n"
-           "-d, --debug                set the socket SO_DEBUG option\n"
-           "-i, --interval=NUMBER      wait NUMBER seconds between sending each packet\n"
-           "-n, --numeric              do not resolve hostnames\n");
-
-    printf("\nOptions valid for --echo requests:\n\n"
-           "-l, --preload=NUMBER       send NUMBER packets before falling into normal mode of behavior (root only)\n"
-           "-p, --pattern=PATTERN      fill ICMP packet with given pattern (hex)\n"
-           "-q, --quiet                quiet output\n"
-           "-R, --route                record route\n"
-           "-s, --size=NUMBER          send NUMBER data octets\n\n"
-           "-?, --help                 give this help list\n"
-           "    --usage                give a short usage message\n"
-           "-V, --version              print program version\n");
+           " Options valid for all request types:\n\n"
+           "  -c, --count=NUMBER       stop after sending NUMBER packets\n"
+           "  -n, --numeric            do not resolve host addresses\n"
+           "  -r, --ignore-routing     send directly to a host on an attached network\n"
+           "      --ttl=N              specify N as time-to-live\n"
+           "  -T, --tos=NUM            set type of service (TOS) to NUM\n"
+           "  -v, --verbose            verbose output\n"
+           "  -w, --timeout=N          stop after N seconds\n"
+           "  -W, --linger=N           number of seconds to wait for response\n\n"
+           " Options valid for --echo requests:\n\n"
+           "  -s, --size=NUMBER        send NUMBER data octets\n\n"
+           "  -?, --help               give this help list\n"
+           "      --usage              give a short usage message\n");
 }
 
 static int parse_int_arg(char *argv[], int i, int argc, const char *name, int *value) {
@@ -45,10 +34,20 @@ static int parse_int_arg(char *argv[], int i, int argc, const char *name, int *v
     return 0;
 }
 
+static int parse_long_opt(const char *arg, const char *prefix, int *value) {
+    size_t len = strlen(prefix);
+    if (strncmp(arg, prefix, len) == 0 && arg[len] == '=') {
+        *value = atoi(arg + len + 1);
+        return 1;
+    }
+    return 0;
+}
+
 int main(int argc, char *argv[]) {
     char *target = NULL;
     struct s_options opts;
     memset(&opts, 0, sizeof(opts));
+    opts.data_size = DEFAULT_DATA_SIZE;
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-?") == 0) {
@@ -57,14 +56,48 @@ int main(int argc, char *argv[]) {
         } else if (strcmp(argv[i], "--usage") == 0) {
             usage();
             return 0;
-        } else if (strcmp(argv[i], "--verbose") == 0 || strcmp(argv[i], "-v") == 0) {
+        } else if (strcmp(argv[i], "-v") == 0 || strcmp(argv[i], "--verbose") == 0) {
             opts.flags |= FLAG_VERBOSE;
-        } else if (strncmp(argv[i], "--ttl=", 6) == 0) {
-            opts.ttl = atoi(argv[i] + 6);
+        } else if (strcmp(argv[i], "-n") == 0 || strcmp(argv[i], "--numeric") == 0) {
+            opts.flags |= FLAG_NUMERIC;
+        } else if (strcmp(argv[i], "-r") == 0 || strcmp(argv[i], "--ignore-routing") == 0) {
+            opts.flags |= FLAG_ROUTE;
+        } else if (parse_long_opt(argv[i], "--ttl", &opts.ttl)) {
+            ;
         } else if (strcmp(argv[i], "--ttl") == 0) {
             if (parse_int_arg(argv, i, argc, "--ttl", &opts.ttl) < 0)
                 return EX_USAGE;
             i++;
+        } else if (strcmp(argv[i], "-c") == 0 || strcmp(argv[i], "--count") == 0) {
+            if (parse_int_arg(argv, i, argc, argv[i], &opts.count) < 0)
+                return EX_USAGE;
+            i++;
+        } else if (parse_long_opt(argv[i], "--count", &opts.count)) {
+            ;
+        } else if (strcmp(argv[i], "-w") == 0 || strcmp(argv[i], "--timeout") == 0) {
+            if (parse_int_arg(argv, i, argc, argv[i], &opts.deadline) < 0)
+                return EX_USAGE;
+            i++;
+        } else if (parse_long_opt(argv[i], "--timeout", &opts.deadline)) {
+            ;
+        } else if (strcmp(argv[i], "-W") == 0 || strcmp(argv[i], "--linger") == 0) {
+            if (parse_int_arg(argv, i, argc, argv[i], &opts.timeout) < 0)
+                return EX_USAGE;
+            i++;
+        } else if (parse_long_opt(argv[i], "--linger", &opts.timeout)) {
+            ;
+        } else if (strcmp(argv[i], "-s") == 0 || strcmp(argv[i], "--size") == 0) {
+            if (parse_int_arg(argv, i, argc, argv[i], &opts.data_size) < 0)
+                return EX_USAGE;
+            i++;
+        } else if (parse_long_opt(argv[i], "--size", &opts.data_size)) {
+            ;
+        } else if (strcmp(argv[i], "-T") == 0 || strcmp(argv[i], "--tos") == 0) {
+            if (parse_int_arg(argv, i, argc, argv[i], &opts.tos) < 0)
+                return EX_USAGE;
+            i++;
+        } else if (parse_long_opt(argv[i], "--tos", &opts.tos)) {
+            ;
         } else if (argv[i][0] == '-') {
             fprintf(stderr, "ft_ping: invalid option -- '%s'\n", argv[i] + 1);
             fprintf(stderr, "Try 'ft_ping --help' or 'ft_ping --usage' for more information.\n");
