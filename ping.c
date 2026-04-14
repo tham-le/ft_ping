@@ -71,6 +71,53 @@ static void update_stats(double rtt) {
         g_stats.max = rtt;
 }
 
+static const char *icmp_error_str(int type, int code) {
+    if (type == ICMP_DEST_UNREACH) {
+        switch (code) {
+        case ICMP_NET_UNREACH:  return "Destination Net Unreachable";
+        case ICMP_HOST_UNREACH: return "Destination Host Unreachable";
+        case ICMP_PROT_UNREACH: return "Destination Protocol Unreachable";
+        case ICMP_PORT_UNREACH: return "Destination Port Unreachable";
+        case ICMP_FRAG_NEEDED:  return "Fragmentation needed and DF set";
+        case ICMP_SR_FAILED:    return "Source Route Failed";
+        default:                return "Destination Unreachable";
+        }
+    }
+    if (type == ICMP_TIME_EXCEEDED)
+        return "Time to live exceeded";
+    if (type == ICMP_REDIRECT)
+        return "Redirect";
+    if (type == ICMP_SOURCE_QUENCH)
+        return "Source Quench";
+    return "Unknown ICMP error";
+}
+
+static void print_ip_header(struct iphdr *ip) {
+    unsigned char *p = (unsigned char *)ip;
+    int len = ip->ihl * 4;
+
+    printf("IP Hdr Dump:\n ");
+    for (int i = 0; i < len; i++) {
+        printf("%02x", p[i]);
+        if (i % 2 == 1 && i < len - 1)
+            printf(" ");
+    }
+    printf(" \n");
+
+    char src[INET_ADDRSTRLEN], dst[INET_ADDRSTRLEN];
+    inet_ntop(AF_INET, &ip->saddr, src, sizeof(src));
+    inet_ntop(AF_INET, &ip->daddr, dst, sizeof(dst));
+
+    printf("Vr HL TOS  Len   ID Flg  off TTL Pro  cks      Src\tDst\tData\n");
+    printf(" %1x  %1x  %02x %04x %04x   %1x %04x  %02x  %02x %04x %s  %s \n",
+           ip->version, ip->ihl, ip->tos,
+           ntohs(ip->tot_len), ntohs(ip->id),
+           (ntohs(ip->frag_off) >> 13) & 0x7,
+           ntohs(ip->frag_off) & 0x1FFF,
+           ip->ttl, ip->protocol,
+           ntohs(ip->check), src, dst);
+}
+
 static void send_ping(int sockfd, struct sockaddr_in *addr, int seq) {
     char packet[PACKET_SIZE];
     memset(packet, 0, PACKET_SIZE);
@@ -94,7 +141,7 @@ static void send_ping(int sockfd, struct sockaddr_in *addr, int seq) {
     g_stats.sent++;
 }
 
-static void recv_ping(int sockfd, char *ip) {
+static void recv_ping(int sockfd, char *ip, int flag) {
     char recv_buf[1024];
     struct sockaddr_in recv_addr;
     socklen_t addr_len = sizeof(recv_addr);
@@ -126,12 +173,34 @@ static void recv_ping(int sockfd, char *ip) {
                bytes - ip_header_len, ip,
                ntohs(reply->un.echo.sequence),
                ip_hdr->ttl, rtt);
+    } else if (reply->type == ICMP_DEST_UNREACH ||
+               reply->type == ICMP_TIME_EXCEEDED ||
+               reply->type == ICMP_REDIRECT ||
+               reply->type == ICMP_SOURCE_QUENCH) {
+        struct iphdr *orig_ip = (struct iphdr *)((char *)reply + sizeof(struct icmphdr));
+        struct icmphdr *orig_icmp = (struct icmphdr *)((char *)orig_ip + (orig_ip->ihl * 4));
+
+        if (orig_icmp->un.echo.id == htons(getpid() & 0xFFFF)) {
+            char from_ip[INET_ADDRSTRLEN];
+            inet_ntop(AF_INET, &recv_addr.sin_addr, from_ip, sizeof(from_ip));
+
+            printf("%ld bytes from %s: %s\n",
+                   bytes - ip_header_len, from_ip,
+                   icmp_error_str(reply->type, reply->code));
+
+            if (flag & FLAG_VERBOSE) {
+                print_ip_header(orig_ip);
+                printf("ICMP: type %d, code %d, size %d, id 0x%04x, seq 0x%04x\n",
+                       orig_icmp->type, orig_icmp->code,
+                       ntohs(orig_ip->tot_len) - (int)(orig_ip->ihl * 4),
+                       ntohs(orig_icmp->un.echo.id),
+                       ntohs(orig_icmp->un.echo.sequence));
+            }
+        }
     }
 }
 
 void ping(char *target, int flag) {
-    (void)flag;
-
     struct addrinfo hints, *res;
     memset(&hints, 0, sizeof(hints));
     hints.ai_family = AF_INET;
@@ -154,7 +223,13 @@ void ping(char *target, int flag) {
 
     char ip[INET_ADDRSTRLEN];
     inet_ntop(AF_INET, &addr->sin_addr, ip, INET_ADDRSTRLEN);
-    printf("PING %s (%s): %d data bytes\n", target, ip, PING_DATA_SIZE);
+
+    if (flag & FLAG_VERBOSE)
+        printf("PING %s (%s): %d data bytes, id 0x%04x = %d\n",
+               target, ip, PING_DATA_SIZE,
+               getpid() & 0xFFFF, getpid() & 0xFFFF);
+    else
+        printf("PING %s (%s): %d data bytes\n", target, ip, PING_DATA_SIZE);
 
     memset(&g_stats, 0, sizeof(g_stats));
     g_stats.target = target;
@@ -175,7 +250,7 @@ void ping(char *target, int flag) {
             send_ping(sockfd, addr, seq++);
             alarm(1);
         }
-        recv_ping(sockfd, ip);
+        recv_ping(sockfd, ip, flag);
     }
 
     print_stats();
