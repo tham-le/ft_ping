@@ -2,11 +2,16 @@
 #define FT_PING_H
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <errno.h>
+#include <signal.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <arpa/inet.h>
 #include <netdb.h>
 #include <unistd.h>
+#include <netinet/ip.h>
 #include <netinet/ip_icmp.h>
 
 #define PING_DATA_SIZE 56
