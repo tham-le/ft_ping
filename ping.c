@@ -141,7 +141,7 @@ static void send_ping(int sockfd, struct sockaddr_in *addr, int seq) {
     g_stats.sent++;
 }
 
-static void recv_ping(int sockfd, char *ip, int flag) {
+static void recv_ping(int sockfd, char *ip, struct s_options *opts) {
     char recv_buf[1024];
     struct sockaddr_in recv_addr;
     socklen_t addr_len = sizeof(recv_addr);
@@ -188,7 +188,7 @@ static void recv_ping(int sockfd, char *ip, int flag) {
                    bytes - ip_header_len, from_ip,
                    icmp_error_str(reply->type, reply->code));
 
-            if (flag & FLAG_VERBOSE) {
+            if (opts->flags & FLAG_VERBOSE) {
                 print_ip_header(orig_ip);
                 printf("ICMP: type %d, code %d, size %d, id 0x%04x, seq 0x%04x\n",
                        orig_icmp->type, orig_icmp->code,
@@ -200,7 +200,7 @@ static void recv_ping(int sockfd, char *ip, int flag) {
     }
 }
 
-int ping(char *target, int flag) {
+int ping(char *target, struct s_options *opts) {
     struct addrinfo hints, *res;
     memset(&hints, 0, sizeof(hints));
     hints.ai_family = AF_INET;
@@ -221,10 +221,19 @@ int ping(char *target, int flag) {
         return 1;
     }
 
+    if (opts->ttl > 0) {
+        if (setsockopt(sockfd, IPPROTO_IP, IP_TTL, &opts->ttl, sizeof(opts->ttl)) < 0) {
+            perror("setsockopt TTL");
+            close(sockfd);
+            freeaddrinfo(res);
+            return 1;
+        }
+    }
+
     char ip[INET_ADDRSTRLEN];
     inet_ntop(AF_INET, &addr->sin_addr, ip, INET_ADDRSTRLEN);
 
-    if (flag & FLAG_VERBOSE)
+    if (opts->flags & FLAG_VERBOSE)
         printf("PING %s (%s): %d data bytes, id 0x%04x = %d\n",
                target, ip, PING_DATA_SIZE,
                getpid() & 0xFFFF, getpid() & 0xFFFF);
@@ -250,7 +259,7 @@ int ping(char *target, int flag) {
             send_ping(sockfd, addr, seq++);
             alarm(1);
         }
-        recv_ping(sockfd, ip, flag);
+        recv_ping(sockfd, ip, opts);
     }
 
     print_stats();

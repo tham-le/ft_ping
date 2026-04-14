@@ -26,6 +26,11 @@ enum e_flags {
     FLAG_VERBOSE = 1 << 0,
 };
 
-int ping(char *target, int flag);
+struct s_options {
+    int flags;
+    int ttl;
+};
+
+int ping(char *target, struct s_options *opts);
 
 #endif

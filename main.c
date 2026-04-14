@@ -36,9 +36,19 @@ void help() {
            "-V, --version              print program version\n");
 }
 
+static int parse_int_arg(char *argv[], int i, int argc, const char *name, int *value) {
+    if (i + 1 >= argc) {
+        fprintf(stderr, "ft_ping: option '%s' requires an argument\n", name);
+        return -1;
+    }
+    *value = atoi(argv[i + 1]);
+    return 0;
+}
+
 int main(int argc, char *argv[]) {
     char *target = NULL;
-    int flag = FLAG_NONE;
+    struct s_options opts;
+    memset(&opts, 0, sizeof(opts));
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-?") == 0) {
@@ -48,7 +58,13 @@ int main(int argc, char *argv[]) {
             usage();
             return 0;
         } else if (strcmp(argv[i], "--verbose") == 0 || strcmp(argv[i], "-v") == 0) {
-            flag |= FLAG_VERBOSE;
+            opts.flags |= FLAG_VERBOSE;
+        } else if (strncmp(argv[i], "--ttl=", 6) == 0) {
+            opts.ttl = atoi(argv[i] + 6);
+        } else if (strcmp(argv[i], "--ttl") == 0) {
+            if (parse_int_arg(argv, i, argc, "--ttl", &opts.ttl) < 0)
+                return EX_USAGE;
+            i++;
         } else if (argv[i][0] == '-') {
             fprintf(stderr, "ft_ping: invalid option -- '%s'\n", argv[i] + 1);
             fprintf(stderr, "Try 'ft_ping --help' or 'ft_ping --usage' for more information.\n");
@@ -63,5 +79,5 @@ int main(int argc, char *argv[]) {
         fprintf(stderr, "Try 'ft_ping --help' or 'ft_ping --usage' for more information.\n");
         return EX_USAGE;
     }
-    return ping(target, flag);
+    return ping(target, &opts);
 }
