@@ -389,19 +389,15 @@ int ping(char *target, struct s_options *opts) {
             else
                 alarm(1);
         }
-        if (opts->count > 0 && g_stats.received >= opts->count) {
-            g_running = 0;
+        recv_ping(sockfd, ip, opts);
+        if (opts->count > 0 && g_stats.sent >= opts->count)
             break;
-        }
         if (opts->deadline > 0) {
             struct timeval now;
             gettimeofday(&now, NULL);
-            if (now.tv_sec - start_time.tv_sec >= opts->deadline) {
-                g_running = 0;
+            if (now.tv_sec - start_time.tv_sec >= opts->deadline)
                 break;
-            }
         }
-        recv_ping(sockfd, ip, opts);
         if (opts->flags & FLAG_FLOOD)
             g_send_now = 1;
     }
