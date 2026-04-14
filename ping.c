@@ -118,7 +118,15 @@ static void print_ip_header(struct iphdr *ip) {
            ntohs(ip->check), src, dst);
 }
 
-static void send_ping(int sockfd, struct sockaddr_in *addr, int seq, int packet_size) {
+static void fill_pattern(char *payload, int payload_len, struct s_options *opts) {
+    if (opts->pattern_len <= 0)
+        return;
+    for (int i = 0; i < payload_len; i++)
+        payload[i] = opts->pattern[i % opts->pattern_len];
+}
+
+static void send_ping(int sockfd, struct sockaddr_in *addr, int seq,
+                      int packet_size, struct s_options *opts) {
     char packet[packet_size];
     memset(packet, 0, packet_size);
 
@@ -128,8 +136,17 @@ static void send_ping(int sockfd, struct sockaddr_in *addr, int seq, int packet_
     icmp->un.echo.id = htons(getpid() & 0xFFFF);
     icmp->un.echo.sequence = htons(seq);
 
-    struct timeval *tp = (struct timeval *)(packet + sizeof(struct icmphdr));
-    gettimeofday(tp, NULL);
+    char *payload = packet + sizeof(struct icmphdr);
+    int payload_len = packet_size - (int)sizeof(struct icmphdr);
+
+    if ((int)sizeof(struct timeval) <= payload_len) {
+        struct timeval *tp = (struct timeval *)payload;
+        gettimeofday(tp, NULL);
+    }
+
+    if (opts->pattern_len > 0)
+        fill_pattern(payload + sizeof(struct timeval),
+                     payload_len - (int)sizeof(struct timeval), opts);
 
     icmp->checksum = 0;
     icmp->checksum = checksum(packet, packet_size);
@@ -139,6 +156,58 @@ static void send_ping(int sockfd, struct sockaddr_in *addr, int seq, int packet_
         perror("sendto");
     }
     g_stats.sent++;
+
+    if (opts->flags & FLAG_FLOOD) {
+        putchar('.');
+        fflush(stdout);
+    }
+}
+
+static void print_ip_timestamps(char *recv_buf, struct iphdr *ip_hdr) {
+    int ip_header_len = ip_hdr->ihl * 4;
+    if (ip_header_len <= 20)
+        return;
+
+    unsigned char *opt = (unsigned char *)recv_buf + 20;
+    int opt_len = ip_header_len - 20;
+    int i = 0;
+
+    while (i < opt_len) {
+        if (opt[i] == 0 || opt[i] == 1) {
+            i++;
+            continue;
+        }
+        if (opt[i] == 0x44 || opt[i] == 0x48) {
+            int len = opt[i + 1];
+            int ptr = opt[i + 2];
+            int flag = opt[i + 3] & 0x0F;
+            int offset = 4;
+
+            printf("TS:");
+            while (offset < len && offset < ptr - 1) {
+                if (flag == 1 || flag == 3) {
+                    struct in_addr ts_addr;
+                    memcpy(&ts_addr, &opt[i + offset], 4);
+                    char addr_str[INET_ADDRSTRLEN];
+                    inet_ntop(AF_INET, &ts_addr, addr_str, sizeof(addr_str));
+                    printf("\t%s\n", addr_str);
+                    offset += 4;
+                }
+                if (offset < len && offset < ptr - 1) {
+                    uint32_t ts;
+                    memcpy(&ts, &opt[i + offset], 4);
+                    ts = ntohl(ts);
+                    printf("\t%u ms\n", ts);
+                    offset += 4;
+                }
+            }
+            break;
+        }
+        if (i + 1 < opt_len)
+            i += opt[i + 1];
+        else
+            break;
+    }
 }
 
 static void recv_ping(int sockfd, char *ip, struct s_options *opts) {
@@ -150,7 +219,7 @@ static void recv_ping(int sockfd, char *ip, struct s_options *opts) {
     ssize_t bytes = recvfrom(sockfd, recv_buf, sizeof(recv_buf), 0,
                              (struct sockaddr *)&recv_addr, &addr_len);
     if (bytes < 0) {
-        if (errno == EINTR)
+        if (errno == EINTR || errno == EAGAIN)
             return;
         perror("recvfrom");
         return;
@@ -169,10 +238,19 @@ static void recv_ping(int sockfd, char *ip, struct s_options *opts) {
         double rtt = time_diff_ms(send_time, &recv_time);
         update_stats(rtt);
 
-        printf("%ld bytes from %s: icmp_seq=%d ttl=%d time=%.3f ms\n",
-               bytes - ip_header_len, ip,
-               ntohs(reply->un.echo.sequence),
-               ip_hdr->ttl, rtt);
+        if (opts->flags & FLAG_FLOOD) {
+            putchar('\b');
+            fflush(stdout);
+        } else {
+            printf("%ld bytes from %s: icmp_seq=%d ttl=%d time=%.3f ms\n",
+                   bytes - ip_header_len, ip,
+                   ntohs(reply->un.echo.sequence),
+                   ip_hdr->ttl, rtt);
+        }
+
+        if (opts->ip_timestamp != TS_NONE)
+            print_ip_timestamps(recv_buf, ip_hdr);
+
     } else if (reply->type == ICMP_DEST_UNREACH ||
                reply->type == ICMP_TIME_EXCEEDED ||
                reply->type == ICMP_REDIRECT ||
@@ -229,6 +307,18 @@ static int setup_socket(int sockfd, struct s_options *opts) {
             return -1;
         }
     }
+    if (opts->ip_timestamp != TS_NONE) {
+        unsigned char ts_opt[44];
+        memset(ts_opt, 0, sizeof(ts_opt));
+        ts_opt[0] = (opts->ip_timestamp == TS_TSADDR) ? 0x48 : 0x44;
+        ts_opt[1] = 40;
+        ts_opt[2] = 5;
+        ts_opt[3] = (opts->ip_timestamp == TS_TSADDR) ? 1 : 0;
+        if (setsockopt(sockfd, IPPROTO_IP, IP_OPTIONS, ts_opt, ts_opt[1]) < 0) {
+            perror("setsockopt IP_OPTIONS");
+            return -1;
+        }
+    }
     return 0;
 }
 
@@ -282,15 +372,22 @@ int ping(char *target, struct s_options *opts) {
     sa.sa_handler = sigalrm_handler;
     sigaction(SIGALRM, &sa, NULL);
 
+    int seq = 0;
+
+    for (int i = 0; i < opts->preload && g_running; i++)
+        send_ping(sockfd, addr, seq++, packet_size, opts);
+
     struct timeval start_time;
     gettimeofday(&start_time, NULL);
 
-    int seq = 0;
     while (g_running) {
         if (g_send_now) {
             g_send_now = 0;
-            send_ping(sockfd, addr, seq++, packet_size);
-            alarm(1);
+            send_ping(sockfd, addr, seq++, packet_size, opts);
+            if (opts->flags & FLAG_FLOOD)
+                alarm(0);
+            else
+                alarm(1);
         }
         if (opts->count > 0 && g_stats.received >= opts->count) {
             g_running = 0;
@@ -305,6 +402,8 @@ int ping(char *target, struct s_options *opts) {
             }
         }
         recv_ping(sockfd, ip, opts);
+        if (opts->flags & FLAG_FLOOD)
+            g_send_now = 1;
     }
 
     print_stats();

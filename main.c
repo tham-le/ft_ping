@@ -1,10 +1,9 @@
 #include "ft_ping.h"
 
 static void usage(void) {
-    printf("Usage: ft_ping [-nrv?] [-c NUMBER] [-s NUMBER] [-T NUM] [-w N] [-W N]\n"
-           "            [--ttl=N] [--verbose] [--numeric] [--ignore-routing]\n"
-           "            [--count=NUMBER] [--size=NUMBER] [--tos=NUM] [--timeout=N]\n"
-           "            [--linger=N] [--help] [--usage] HOST\n");
+    printf("Usage: ft_ping [-fnrv?] [-c NUMBER] [-l NUMBER] [-p PATTERN] [-s NUMBER]\n"
+           "            [-T NUM] [-w N] [-W N] [--ttl=N] [--ip-timestamp=FLAG]\n"
+           "            [--help] [--usage] HOST\n");
 }
 
 static void help(void) {
@@ -20,6 +19,11 @@ static void help(void) {
            "  -w, --timeout=N          stop after N seconds\n"
            "  -W, --linger=N           number of seconds to wait for response\n\n"
            " Options valid for --echo requests:\n\n"
+           "  -f, --flood              flood ping (root only)\n"
+           "      --ip-timestamp=FLAG  IP timestamp of type FLAG (tsonly or tsaddr)\n"
+           "  -l, --preload=NUMBER     send NUMBER packets as fast as possible before\n"
+           "                           falling into normal mode of behavior (root only)\n"
+           "  -p, --pattern=PATTERN    fill ICMP packet with given pattern (hex)\n"
            "  -s, --size=NUMBER        send NUMBER data octets\n\n"
            "  -?, --help               give this help list\n"
            "      --usage              give a short usage message\n");
@@ -43,6 +47,42 @@ static int parse_long_opt(const char *arg, const char *prefix, int *value) {
     return 0;
 }
 
+static int parse_str_arg(char *argv[], int i, int argc, const char *name, char **value) {
+    if (i + 1 >= argc) {
+        fprintf(stderr, "ft_ping: option '%s' requires an argument\n", name);
+        return -1;
+    }
+    *value = argv[i + 1];
+    return 0;
+}
+
+static int parse_pattern(const char *str, unsigned char *buf, int max_len) {
+    int len = 0;
+    while (*str && len < max_len) {
+        unsigned int byte;
+        if (str[1] == '\0') {
+            fprintf(stderr, "ft_ping: error in pattern near %s\n", str);
+            return -1;
+        }
+        if (sscanf(str, "%2x", &byte) != 1) {
+            fprintf(stderr, "ft_ping: error in pattern near %s\n", str);
+            return -1;
+        }
+        buf[len++] = (unsigned char)byte;
+        str += 2;
+    }
+    return len;
+}
+
+static int parse_ip_timestamp(const char *str) {
+    if (strcmp(str, "tsonly") == 0)
+        return TS_TSONLY;
+    if (strcmp(str, "tsaddr") == 0)
+        return TS_TSADDR;
+    fprintf(stderr, "ft_ping: invalid timestamp type: '%s'\n", str);
+    return -1;
+}
+
 int main(int argc, char *argv[]) {
     char *target = NULL;
     struct s_options opts;
@@ -62,6 +102,8 @@ int main(int argc, char *argv[]) {
             opts.flags |= FLAG_NUMERIC;
         } else if (strcmp(argv[i], "-r") == 0 || strcmp(argv[i], "--ignore-routing") == 0) {
             opts.flags |= FLAG_ROUTE;
+        } else if (strcmp(argv[i], "-f") == 0 || strcmp(argv[i], "--flood") == 0) {
+            opts.flags |= FLAG_FLOOD;
         } else if (parse_long_opt(argv[i], "--ttl", &opts.ttl)) {
             ;
         } else if (strcmp(argv[i], "--ttl") == 0) {
@@ -98,6 +140,32 @@ int main(int argc, char *argv[]) {
             i++;
         } else if (parse_long_opt(argv[i], "--tos", &opts.tos)) {
             ;
+        } else if (strcmp(argv[i], "-l") == 0 || strcmp(argv[i], "--preload") == 0) {
+            if (parse_int_arg(argv, i, argc, argv[i], &opts.preload) < 0)
+                return EX_USAGE;
+            i++;
+        } else if (parse_long_opt(argv[i], "--preload", &opts.preload)) {
+            ;
+        } else if (strcmp(argv[i], "-p") == 0 || strcmp(argv[i], "--pattern") == 0) {
+            char *pat_str;
+            if (parse_str_arg(argv, i, argc, argv[i], &pat_str) < 0)
+                return EX_USAGE;
+            opts.pattern_len = parse_pattern(pat_str, opts.pattern, MAX_PATTERN_LEN);
+            if (opts.pattern_len < 0)
+                return EX_USAGE;
+            i++;
+        } else if (strncmp(argv[i], "--ip-timestamp=", 15) == 0) {
+            opts.ip_timestamp = parse_ip_timestamp(argv[i] + 15);
+            if (opts.ip_timestamp < 0)
+                return EX_USAGE;
+        } else if (strcmp(argv[i], "--ip-timestamp") == 0) {
+            char *ts_str;
+            if (parse_str_arg(argv, i, argc, "--ip-timestamp", &ts_str) < 0)
+                return EX_USAGE;
+            opts.ip_timestamp = parse_ip_timestamp(ts_str);
+            if (opts.ip_timestamp < 0)
+                return EX_USAGE;
+            i++;
         } else if (argv[i][0] == '-') {
             fprintf(stderr, "ft_ping: invalid option -- '%s'\n", argv[i] + 1);
             fprintf(stderr, "Try 'ft_ping --help' or 'ft_ping --usage' for more information.\n");
