@@ -200,7 +200,7 @@ static void recv_ping(int sockfd, char *ip, int flag) {
     }
 }
 
-void ping(char *target, int flag) {
+int ping(char *target, int flag) {
     struct addrinfo hints, *res;
     memset(&hints, 0, sizeof(hints));
     hints.ai_family = AF_INET;
@@ -209,8 +209,8 @@ void ping(char *target, int flag) {
 
     int ret = getaddrinfo(target, NULL, &hints, &res);
     if (ret != 0) {
-        fprintf(stderr, "ft_ping: %s: %s\n", target, gai_strerror(ret));
-        return;
+        fprintf(stderr, "ft_ping: unknown host\n");
+        return 1;
     }
 
     struct sockaddr_in *addr = (struct sockaddr_in *)res->ai_addr;
@@ -218,7 +218,7 @@ void ping(char *target, int flag) {
     if (sockfd < 0) {
         perror("socket");
         freeaddrinfo(res);
-        return;
+        return 1;
     }
 
     char ip[INET_ADDRSTRLEN];
@@ -256,4 +256,5 @@ void ping(char *target, int flag) {
     print_stats();
     close(sockfd);
     freeaddrinfo(res);
+    return g_stats.received > 0 ? 0 : 1;
 }

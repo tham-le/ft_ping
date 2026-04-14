@@ -11,6 +11,7 @@
 #include <arpa/inet.h>
 #include <netdb.h>
 #include <unistd.h>
+#include <sysexits.h>
 #include <math.h>
 #include <netinet/ip.h>
 #include <netinet/ip_icmp.h>
@@ -25,6 +26,6 @@ enum e_flags {
     FLAG_VERBOSE = 1 << 0,
 };
 
-void ping(char *target, int flag);
+int ping(char *target, int flag);
 
 #endif

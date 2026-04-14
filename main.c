@@ -38,7 +38,7 @@ void help() {
 
 int main(int argc, char *argv[]) {
     char *target = NULL;
-    enum e_flags flag = FLAG_NONE;
+    int flag = FLAG_NONE;
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-?") == 0) {
@@ -49,16 +49,19 @@ int main(int argc, char *argv[]) {
             return 0;
         } else if (strcmp(argv[i], "--verbose") == 0 || strcmp(argv[i], "-v") == 0) {
             flag |= FLAG_VERBOSE;
+        } else if (argv[i][0] == '-') {
+            fprintf(stderr, "ft_ping: invalid option -- '%s'\n", argv[i] + 1);
+            fprintf(stderr, "Try 'ft_ping --help' or 'ft_ping --usage' for more information.\n");
+            return EX_USAGE;
         } else {
             if (target == NULL)
                 target = argv[i];
         }
     }
     if (target == NULL) {
-        printf("ft_ping: missing host operand\n");
-        printf("Try 'ft_ping --help' or 'ft_ping --usage' for more information.\n");
-        return 1;
+        fprintf(stderr, "ft_ping: missing host operand\n");
+        fprintf(stderr, "Try 'ft_ping --help' or 'ft_ping --usage' for more information.\n");
+        return EX_USAGE;
     }
-    ping(target, flag);
-    return 0;
+    return ping(target, flag);
 }
