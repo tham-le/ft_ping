@@ -33,6 +33,27 @@ static void send_ping(int sockfd, struct sockaddr_in *addr, int seq) {
     }
 }
 
+static void recv_ping(int sockfd, char *ip) {
+    char recv_buf[1024];
+    struct sockaddr_in recv_addr;
+    socklen_t addr_len = sizeof(recv_addr);
+
+    ssize_t bytes = recvfrom(sockfd, recv_buf, sizeof(recv_buf), 0,
+                             (struct sockaddr *)&recv_addr, &addr_len);
+    if (bytes > 0) {
+        struct iphdr *ip_hdr = (struct iphdr *)recv_buf;
+        int ip_header_len = ip_hdr->ihl * 4;
+        struct icmphdr *reply = (struct icmphdr *)(recv_buf + ip_header_len);
+
+        if (reply->type == ICMP_ECHOREPLY) {
+            printf("%ld bytes from %s: icmp_seq=%d ttl=%d\n",
+                   bytes - ip_header_len, ip,
+                   ntohs(reply->un.echo.sequence),
+                   ip_hdr->ttl);
+        }
+    }
+}
+
 void ping(char *target, int flag) {
     (void)flag;
 
@@ -61,6 +82,7 @@ void ping(char *target, int flag) {
     printf("PING %s (%s): %d data bytes\n", target, ip, PING_DATA_SIZE);
 
     send_ping(sockfd, addr, 0);
+    recv_ping(sockfd, ip);
 
     close(sockfd);
     freeaddrinfo(res);
