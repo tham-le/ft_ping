@@ -59,6 +59,6 @@ int main(int argc, char *argv[]) {
         printf("Try 'ft_ping --help' or 'ft_ping --usage' for more information.\n");
         return 1;
     }
-    printf("target: %s, flags: %d\n", target, flag);
+    ping(target, flag);
     return 0;
 }
