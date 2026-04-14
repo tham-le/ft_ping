@@ -298,10 +298,15 @@ static int setup_socket(int sockfd, struct s_options *opts) {
             return -1;
         }
     }
-    if (opts->timeout > 0) {
+    {
         struct timeval tv;
-        tv.tv_sec = opts->timeout;
-        tv.tv_usec = 0;
+        if (opts->timeout > 0) {
+            tv.tv_sec = opts->timeout;
+            tv.tv_usec = 0;
+        } else {
+            tv.tv_sec = 1;
+            tv.tv_usec = 0;
+        }
         if (setsockopt(sockfd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)) < 0) {
             perror("setsockopt SO_RCVTIMEO");
             return -1;
@@ -389,15 +394,15 @@ int ping(char *target, struct s_options *opts) {
             else
                 alarm(1);
         }
-        recv_ping(sockfd, ip, opts);
-        if (opts->count > 0 && g_stats.sent >= opts->count)
-            break;
         if (opts->deadline > 0) {
             struct timeval now;
             gettimeofday(&now, NULL);
             if (now.tv_sec - start_time.tv_sec >= opts->deadline)
                 break;
         }
+        recv_ping(sockfd, ip, opts);
+        if (opts->count > 0 && g_stats.sent >= opts->count)
+            break;
         if (opts->flags & FLAG_FLOOD)
             g_send_now = 1;
     }
