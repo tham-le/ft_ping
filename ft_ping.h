@@ -10,6 +10,9 @@
 #include <netinet/ip_icmp.h>
 
 #define PING_DATA_SIZE 56
+#define PACKET_SIZE (PING_DATA_SIZE + sizeof(struct icmphdr))
+
+unsigned short checksum(void *data, int len);
 
 enum e_flags {
     FLAG_NONE = 0,

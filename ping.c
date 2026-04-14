@@ -1,5 +1,38 @@
 #include "ft_ping.h"
 
+unsigned short checksum(void *data, int len) {
+    unsigned short *buf = data;
+    unsigned long sum = 0;
+
+    while (len > 1) {
+        sum += *buf++;
+        len -= 2;
+    }
+    if (len == 1)
+        sum += *(unsigned char *)buf;
+    sum = (sum >> 16) + (sum & 0xFFFF);
+    sum += (sum >> 16);
+    return (unsigned short)(~sum);
+}
+
+static void send_ping(int sockfd, struct sockaddr_in *addr, int seq) {
+    char packet[PACKET_SIZE];
+    memset(packet, 0, PACKET_SIZE);
+
+    struct icmphdr *icmp = (struct icmphdr *)packet;
+    icmp->type = ICMP_ECHO;
+    icmp->code = 0;
+    icmp->un.echo.id = htons(getpid() & 0xFFFF);
+    icmp->un.echo.sequence = htons(seq);
+    icmp->checksum = 0;
+    icmp->checksum = checksum(packet, PACKET_SIZE);
+
+    if (sendto(sockfd, packet, PACKET_SIZE, 0,
+               (struct sockaddr *)addr, sizeof(*addr)) < 0) {
+        perror("sendto");
+    }
+}
+
 void ping(char *target, int flag) {
     (void)flag;
 
@@ -26,6 +59,8 @@ void ping(char *target, int flag) {
     char ip[INET_ADDRSTRLEN];
     inet_ntop(AF_INET, &addr->sin_addr, ip, INET_ADDRSTRLEN);
     printf("PING %s (%s): %d data bytes\n", target, ip, PING_DATA_SIZE);
+
+    send_ping(sockfd, addr, 0);
 
     close(sockfd);
     freeaddrinfo(res);
