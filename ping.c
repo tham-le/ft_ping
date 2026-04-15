@@ -143,7 +143,7 @@ static void send_ping(int sockfd, struct sockaddr_in *addr, int seq,
     char *payload = packet + sizeof(struct icmphdr);
     int payload_len = packet_size - (int)sizeof(struct icmphdr);
 
-    if ((int)sizeof(struct timeval) <= payload_len) {
+    if (payload_len >= (int)sizeof(struct timeval)) {
         struct timeval *tp = (struct timeval *)payload;
         gettimeofday(tp, NULL);
     }
@@ -223,13 +223,16 @@ static int is_error_type(int type) {
            type == ICMP_SOURCE_QUENCH;
 }
 
-static void handle_echo_reply(char *recv_buf, ssize_t bytes, int ip_header_len,
-                              struct icmphdr *reply, struct timeval *recv_time,
+static void handle_echo_reply(char *recv_buf, ssize_t bytes,
+                              struct iphdr *ip_hdr, struct icmphdr *reply,
+                              struct timeval *recv_time,
                               char *ip, struct s_options *opts) {
+    int ip_header_len = ip_hdr->ihl * 4;
     int icmp_payload = bytes - ip_header_len - (int)sizeof(struct icmphdr);
+    int has_rtt = icmp_payload >= (int)sizeof(struct timeval);
     double rtt = 0;
 
-    if (icmp_payload >= (int)sizeof(struct timeval)) {
+    if (has_rtt) {
         struct timeval *send_time = (struct timeval *)(recv_buf + ip_header_len +
                                                        sizeof(struct icmphdr));
         rtt = time_diff_ms(send_time, recv_time);
@@ -239,20 +242,20 @@ static void handle_echo_reply(char *recv_buf, ssize_t bytes, int ip_header_len,
     if (opts->flags & FLAG_FLOOD) {
         putchar('\b');
         fflush(stdout);
-    } else if (icmp_payload >= (int)sizeof(struct timeval)) {
+    } else if (has_rtt) {
         printf("%ld bytes from %s: icmp_seq=%d ttl=%d time=%.3f ms\n",
                bytes - ip_header_len, ip,
                ntohs(reply->un.echo.sequence),
-               ((struct iphdr *)recv_buf)->ttl, rtt);
+               ip_hdr->ttl, rtt);
     } else {
         printf("%ld bytes from %s: icmp_seq=%d ttl=%d\n",
                bytes - ip_header_len, ip,
                ntohs(reply->un.echo.sequence),
-               ((struct iphdr *)recv_buf)->ttl);
+               ip_hdr->ttl);
     }
 
     if (opts->ip_timestamp != TS_NONE)
-        print_ip_timestamps(recv_buf, (struct iphdr *)recv_buf);
+        print_ip_timestamps(recv_buf, ip_hdr);
 }
 
 static void handle_icmp_error(ssize_t bytes, int ip_header_len,
@@ -305,7 +308,7 @@ static void recv_ping(int sockfd, char *ip, struct s_options *opts) {
 
     if (reply->type == ICMP_ECHOREPLY &&
         reply->un.echo.id == htons(getpid() & 0xFFFF))
-        handle_echo_reply(recv_buf, bytes, ip_header_len, reply, &recv_time, ip, opts);
+        handle_echo_reply(recv_buf, bytes, ip_hdr, reply, &recv_time, ip, opts);
     else if (is_error_type(reply->type))
         handle_icmp_error(bytes, ip_header_len, reply, &recv_addr, opts);
 }
@@ -407,15 +410,14 @@ int ping(char *target, struct s_options *opts) {
     sigaction(SIGALRM, &sa, NULL);
 
     int seq = 0;
+    struct timeval start_time, last_send_time;
+    int reply_wait_secs = opts->timeout > 0 ? opts->timeout : 2;
 
     for (int i = 0; i < opts->preload && g_running; i++)
         send_ping(sockfd, &dest_addr, seq++, packet_size, opts);
 
-    struct timeval start_time;
     gettimeofday(&start_time, NULL);
-
-    struct timeval last_send_time = {0, 0};
-    int reply_wait_secs = opts->timeout > 0 ? opts->timeout : 2;
+    last_send_time = start_time;
 
     while (g_running) {
         int count_reached = (opts->count > 0 && g_stats.sent >= opts->count);

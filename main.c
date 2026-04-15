@@ -105,7 +105,7 @@ int main(int argc, char *argv[]) {
         } else if (strcmp(argv[i], "-f") == 0 || strcmp(argv[i], "--flood") == 0) {
             opts.flags |= FLAG_FLOOD;
         } else if (parse_long_opt(argv[i], "--ttl", &opts.ttl)) {
-            ;
+            continue;
         } else if (strcmp(argv[i], "--ttl") == 0) {
             if (parse_int_arg(argv, i, argc, "--ttl", &opts.ttl) < 0)
                 return EX_USAGE;
@@ -115,37 +115,37 @@ int main(int argc, char *argv[]) {
                 return EX_USAGE;
             i++;
         } else if (parse_long_opt(argv[i], "--count", &opts.count)) {
-            ;
+            continue;
         } else if (strcmp(argv[i], "-w") == 0 || strcmp(argv[i], "--timeout") == 0) {
             if (parse_int_arg(argv, i, argc, argv[i], &opts.deadline) < 0)
                 return EX_USAGE;
             i++;
         } else if (parse_long_opt(argv[i], "--timeout", &opts.deadline)) {
-            ;
+            continue;
         } else if (strcmp(argv[i], "-W") == 0 || strcmp(argv[i], "--linger") == 0) {
             if (parse_int_arg(argv, i, argc, argv[i], &opts.timeout) < 0)
                 return EX_USAGE;
             i++;
         } else if (parse_long_opt(argv[i], "--linger", &opts.timeout)) {
-            ;
+            continue;
         } else if (strcmp(argv[i], "-s") == 0 || strcmp(argv[i], "--size") == 0) {
             if (parse_int_arg(argv, i, argc, argv[i], &opts.data_size) < 0)
                 return EX_USAGE;
             i++;
         } else if (parse_long_opt(argv[i], "--size", &opts.data_size)) {
-            ;
+            continue;
         } else if (strcmp(argv[i], "-T") == 0 || strcmp(argv[i], "--tos") == 0) {
             if (parse_int_arg(argv, i, argc, argv[i], &opts.tos) < 0)
                 return EX_USAGE;
             i++;
         } else if (parse_long_opt(argv[i], "--tos", &opts.tos)) {
-            ;
+            continue;
         } else if (strcmp(argv[i], "-l") == 0 || strcmp(argv[i], "--preload") == 0) {
             if (parse_int_arg(argv, i, argc, argv[i], &opts.preload) < 0)
                 return EX_USAGE;
             i++;
         } else if (parse_long_opt(argv[i], "--preload", &opts.preload)) {
-            ;
+            continue;
         } else if (strcmp(argv[i], "-p") == 0 || strcmp(argv[i], "--pattern") == 0) {
             char *pat_str;
             if (parse_str_arg(argv, i, argc, argv[i], &pat_str) < 0)
