@@ -18,6 +18,7 @@
 
 #define DEFAULT_DATA_SIZE 56
 #define MAX_PATTERN_LEN 16
+#define MAX_PACKET_SIZE 65536
 
 enum e_flags {
     FLAG_NONE    = 0,
@@ -46,8 +47,6 @@ struct s_options {
     int pattern_len;
     int ip_timestamp;
 };
-
-#define MAX_PACKET_SIZE 65536
 
 int ping(char *target, struct s_options *opts);
 

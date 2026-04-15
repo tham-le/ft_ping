@@ -154,8 +154,8 @@ int main(int argc, char *argv[]) {
             if (opts.pattern_len < 0)
                 return EX_USAGE;
             i++;
-        } else if (strncmp(argv[i], "--ip-timestamp=", 15) == 0) {
-            opts.ip_timestamp = parse_ip_timestamp(argv[i] + 15);
+        } else if (strncmp(argv[i], "--ip-timestamp=", sizeof("--ip-timestamp=") - 1) == 0) {
+            opts.ip_timestamp = parse_ip_timestamp(argv[i] + sizeof("--ip-timestamp=") - 1);
             if (opts.ip_timestamp < 0)
                 return EX_USAGE;
         } else if (strcmp(argv[i], "--ip-timestamp") == 0) {
