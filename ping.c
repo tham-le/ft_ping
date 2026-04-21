@@ -440,16 +440,16 @@ int ping(char *target, struct s_options *opts) {
     char ip[INET_ADDRSTRLEN];
     inet_ntop(AF_INET, &dest_addr.sin_addr, ip, INET_ADDRSTRLEN);
 
+    memset(&g_stats, 0, sizeof(g_stats));
+    g_stats.target = target;
+    g_ping_id = (uint16_t)(getpid() & 0xFFFF);
+
     if (opts->flags & FLAG_VERBOSE)
         printf("PING %s (%s): %d data bytes, id 0x%04x = %d\n",
                target, ip, opts->data_size,
                g_ping_id, g_ping_id);
     else
         printf("PING %s (%s): %d data bytes\n", target, ip, opts->data_size);
-
-    memset(&g_stats, 0, sizeof(g_stats));
-    g_stats.target = target;
-    g_ping_id = (uint16_t)(getpid() & 0xFFFF);
 
     struct sigaction sa;
     sa.sa_handler = sigint_handler;
