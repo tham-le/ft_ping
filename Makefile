@@ -3,7 +3,7 @@ NAME	=	ft_ping
 CC		=	cc
 CFLAGS	=	-Wall -Wextra -Werror
 
-SRC		=	main.c ping.c
+SRC		=	main.c ping.c args.c
 OBJ		= $(SRC:.c=.o)
 
 all: $(NAME)

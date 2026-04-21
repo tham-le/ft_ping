@@ -49,5 +49,6 @@ struct s_options {
 };
 
 int ping(char *target, struct s_options *opts);
+char *parse_arguments(int argc, char *argv[], struct s_options *opts);
 
 #endif
