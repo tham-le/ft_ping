@@ -191,6 +191,27 @@ rm -f /tmp/ft_ping_noroot.txt
 
 # -------------------------------------------
 echo ""
+echo "== Verbose flag edge cases =="
+
+# Test verbose doesn't change normal ping behavior (only adds ID to header)
+OUT_NORMAL=$(run_ping 2 127.0.0.1 | tail -n +2)  # Skip header
+OUT_VERBOSE=$(run_ping 2 -v 127.0.0.1 | tail -n +2)  # Skip header
+if [ "$OUT_NORMAL" = "$OUT_VERBOSE" ]; then
+    pass "Verbose: normal replies unchanged (except header)"
+else
+    fail "Verbose normal replies" "same content except header" "different content"
+fi
+
+# Test verbose works with other flags
+OUT=$(run_ping 2 -v -c 1 -s 32 127.0.0.1)
+if echo "$OUT" | grep -qE "id 0x[0-9a-f]+ = [0-9]+" && echo "$OUT" | grep -q "icmp_seq=0"; then
+    pass "Verbose: works with other flags (-c, -s)"
+else
+    fail "Verbose with other flags" "header with id + normal reply" "$OUT"
+fi
+
+# -------------------------------------------
+echo ""
 echo "========================================"
 echo -e " Results: ${GREEN}$PASS passed${NC}, ${RED}$FAIL failed${NC}"
 echo "========================================"

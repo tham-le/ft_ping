@@ -249,18 +249,59 @@ fi
 
 # -------------------------------------------
 echo ""
-echo "== 13. Bonus: --ttl =="
+echo "== 13. Verbose flag behavior =="
 
+# Test verbose header includes process ID
+OUT=$(run_ping 2 -v 127.0.0.1); HDR=$(echo "$OUT" | head -1)
+if echo "$HDR" | grep -qE "^PING 127\.0\.0\.1.*id 0x[0-9a-f]+ = [0-9]+$"; then
+    pass "Verbose header: includes process ID"
+else
+    fail "Verbose header" "PING ... id 0xXXXX = N" "$HDR"
+fi
+
+# Test verbose with ICMP errors shows detailed info
 OUT=$($PING -v --ttl 1 -c 1 google.com 2>&1)
 if echo "$OUT" | grep -q "Time to live exceeded"; then
-    pass "--ttl 1: Time to live exceeded"
+    pass "Verbose TTL=1: shows error message"
 else
-    fail "--ttl 1" "Time to live exceeded" "$(echo "$OUT" | grep -v PING | head -3)"
+    fail "Verbose TTL=1" "Time to live exceeded" "$(echo "$OUT" | grep -v PING | head -3)"
+fi
+
+# Test verbose shows IP header dump for errors
+if echo "$OUT" | grep -q "IP Hdr Dump"; then
+    pass "Verbose TTL=1: shows IP header dump"
+else
+    fail "Verbose TTL=1" "IP Hdr Dump" "$(echo "$OUT" | grep -E '(IP|ICMP|Vr HL)' | head -2)"
+fi
+
+# Test verbose shows ICMP details for errors
+if echo "$OUT" | grep -qE "ICMP: type [0-9]+, code [0-9]+"; then
+    pass "Verbose TTL=1: shows ICMP details"
+else
+    fail "Verbose TTL=1" "ICMP: type N, code N" "$(echo "$OUT" | grep 'ICMP:')"
+fi
+
+# Test verbose shows parsed IP header
+if echo "$OUT" | grep -q "Vr HL TOS"; then
+    pass "Verbose TTL=1: shows parsed IP header"
+else
+    fail "Verbose TTL=1" "Vr HL TOS header line" "$(echo "$OUT" | grep 'Vr')"
 fi
 
 # -------------------------------------------
 echo ""
-echo "== 14. Bonus: -W (linger/timeout) =="
+echo "== 14. Bonus: --ttl =="
+
+OUT=$($PING --ttl 1 -c 1 google.com 2>&1)
+if echo "$OUT" | grep -q "Time to live exceeded"; then
+    pass "--ttl 1: Time to live exceeded (non-verbose)"
+else
+    skip "--ttl 1" # May not work in all network environments
+fi
+
+# -------------------------------------------
+echo ""
+echo "== 15. Bonus: -W (linger/timeout) =="
 
 START=$(date +%s)
 OUT=$($PING -c 1 -W 2 192.0.2.1 2>&1)
