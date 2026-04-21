@@ -123,8 +123,7 @@ static void print_ip_header(struct iphdr *ip) {
 
 
 static void send_ping(int sockfd, struct sockaddr_in *addr, int seq,
-                      int packet_size, struct s_options *opts) {
-    (void)opts;
+                      int packet_size) {
     char packet[MAX_PACKET_SIZE];
     if (packet_size > MAX_PACKET_SIZE)
         packet_size = MAX_PACKET_SIZE;
@@ -165,8 +164,7 @@ static int is_error_type(int type) {
 static void handle_echo_reply(char *recv_buf, ssize_t bytes,
                               struct iphdr *ip_hdr, struct icmphdr *reply,
                               struct timeval *recv_time,
-                              const char *ip, struct s_options *opts) {
-    (void)opts;
+                              const char *ip) {
     int ip_header_len = ip_hdr->ihl * 4;
     int icmp_payload = bytes - ip_header_len - (int)sizeof(struct icmphdr);
     int has_rtt = icmp_payload >= (int)sizeof(struct timeval);
@@ -242,7 +240,7 @@ static void recv_ping(int sockfd, const char *ip, struct s_options *opts) {
 
     if (reply->type == ICMP_ECHOREPLY &&
         reply->un.echo.id == htons(g_ping_id))
-        handle_echo_reply(recv_buf, bytes, ip_hdr, reply, &recv_time, ip, opts);
+        handle_echo_reply(recv_buf, bytes, ip_hdr, reply, &recv_time, ip);
     else if (is_error_type(reply->type))
         handle_icmp_error(bytes, ip_header_len, reply, &recv_addr, opts);
 }
@@ -259,7 +257,7 @@ static void ping_loop(int sockfd, struct sockaddr_in *dest_addr,
 
         if (g_send_now && !count_reached) {
             g_send_now = 0;
-            send_ping(sockfd, dest_addr, seq++, packet_size, opts);
+            send_ping(sockfd, dest_addr, seq++, packet_size);
             gettimeofday(&last_send_time, NULL);
             alarm(1);
         }
