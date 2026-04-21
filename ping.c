@@ -246,6 +246,18 @@ static void recv_ping(int sockfd, const char *ip, struct s_options *opts) {
         handle_icmp_error(bytes, ip_header_len, reply, &recv_addr, opts);
 }
 
+static int should_stop_loop(struct s_options *opts, struct timeval *last_send_time) {
+    if (opts->count <= 0 || g_ping_state.stats.sent < opts->count)
+        return 0;
+
+    if (g_ping_state.stats.received >= g_ping_state.stats.sent)
+        return 1;
+
+    struct timeval now;
+    gettimeofday(&now, NULL);
+    return (now.tv_sec - last_send_time->tv_sec >= FINAL_WAIT_TIMEOUT_SEC);
+}
+
 static void ping_loop(int sockfd, struct sockaddr_in *dest_addr,
                        const char *ip, int packet_size, struct s_options *opts) {
     int seq = 0;
@@ -260,39 +272,15 @@ static void ping_loop(int sockfd, struct sockaddr_in *dest_addr,
             g_ping_state.send_now = 0;
             send_ping(sockfd, dest_addr, seq++, packet_size);
             gettimeofday(&last_send_time, NULL);
-            alarm(1);
+            alarm(PING_INTERVAL_SEC);
         }
         recv_ping(sockfd, ip, opts);
-        if (count_reached) {
-            if (g_ping_state.stats.received >= g_ping_state.stats.sent)
-                break;
-            struct timeval now;
-            gettimeofday(&now, NULL);
-            if (now.tv_sec - last_send_time.tv_sec >= 2)
-                break;
-        }
+        if (should_stop_loop(opts, &last_send_time))
+            break;
     }
 }
 
-static int setup_socket(int sockfd, struct s_options *opts) {
-    struct timeval tv;
-
-    if (opts->ttl > 0) {
-        if (setsockopt(sockfd, IPPROTO_IP, IP_TTL, &opts->ttl, sizeof(opts->ttl)) < 0) {
-            perror("setsockopt TTL");
-            return -1;
-        }
-    }
-    tv.tv_sec = 1;
-    tv.tv_usec = 0;
-    if (setsockopt(sockfd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)) < 0) {
-        perror("setsockopt SO_RCVTIMEO");
-        return -1;
-    }
-    return 0;
-}
-
-int ping(char *target, struct s_options *opts) {
+static int resolve_target(const char *target, struct sockaddr_in *dest_addr) {
     struct addrinfo hints, *res;
     memset(&hints, 0, sizeof(hints));
     hints.ai_family = AF_INET;
@@ -302,17 +290,89 @@ int ping(char *target, struct s_options *opts) {
     int ret = getaddrinfo(target, NULL, &hints, &res);
     if (ret != 0) {
         fprintf(stderr, "ft_ping: unknown host\n");
-        return 1;
+        return -1;
     }
 
-    struct sockaddr_in dest_addr = *(struct sockaddr_in *)res->ai_addr;
+    *dest_addr = *(struct sockaddr_in *)res->ai_addr;
     freeaddrinfo(res);
+    return 0;
+}
 
+static int create_icmp_socket(void) {
     int sockfd = socket(AF_INET, SOCK_RAW, IPPROTO_ICMP);
     if (sockfd < 0) {
         perror("socket");
-        return 1;
+        return -1;
     }
+    return sockfd;
+}
+
+static int setup_socket_timeout(int sockfd) {
+    struct timeval tv;
+    tv.tv_sec = SOCKET_TIMEOUT_SEC;
+    tv.tv_usec = 0;
+    if (setsockopt(sockfd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)) < 0) {
+        perror("setsockopt SO_RCVTIMEO");
+        return -1;
+    }
+    return 0;
+}
+
+static int setup_socket_ttl(int sockfd, int ttl) {
+    if (ttl > 0) {
+        if (setsockopt(sockfd, IPPROTO_IP, IP_TTL, &ttl, sizeof(ttl)) < 0) {
+            perror("setsockopt TTL");
+            return -1;
+        }
+    }
+    return 0;
+}
+
+static int setup_socket(int sockfd, struct s_options *opts) {
+    if (setup_socket_ttl(sockfd, opts->ttl) < 0)
+        return -1;
+    if (setup_socket_timeout(sockfd) < 0)
+        return -1;
+    return 0;
+}
+
+static void setup_signal_handlers(void) {
+    struct sigaction sa;
+    sa.sa_flags = 0;
+    sigemptyset(&sa.sa_mask);
+
+    sa.sa_handler = sigint_handler;
+    sigaction(SIGINT, &sa, NULL);
+
+    sa.sa_handler = sigalrm_handler;
+    sigaction(SIGALRM, &sa, NULL);
+}
+
+static void initialize_ping_state(char *target) {
+    memset(&g_ping_state.stats, 0, sizeof(g_ping_state.stats));
+    g_ping_state.stats.target = target;
+    g_ping_state.ping_id = (uint16_t)(getpid() & 0xFFFF);
+}
+
+static void print_ping_header(const char *target, const char *ip,
+                             struct s_options *opts) {
+    if (opts->flags & FLAG_VERBOSE)
+        printf("PING %s (%s): %d data bytes, id 0x%04x = %d\n",
+               target, ip, opts->data_size,
+               g_ping_state.ping_id, g_ping_state.ping_id);
+    else
+        printf("PING %s (%s): %d data bytes\n", target, ip, opts->data_size);
+}
+
+int ping(char *target, struct s_options *opts) {
+    struct sockaddr_in dest_addr;
+
+    if (resolve_target(target, &dest_addr) < 0)
+        return 1;
+
+    int sockfd = create_icmp_socket();
+    if (sockfd < 0)
+        return 1;
 
     if (setup_socket(sockfd, opts) < 0) {
         close(sockfd);
@@ -326,25 +386,9 @@ int ping(char *target, struct s_options *opts) {
     char ip[INET_ADDRSTRLEN];
     inet_ntop(AF_INET, &dest_addr.sin_addr, ip, INET_ADDRSTRLEN);
 
-    memset(&g_ping_state.stats, 0, sizeof(g_ping_state.stats));
-    g_ping_state.stats.target = target;
-    g_ping_state.ping_id = (uint16_t)(getpid() & 0xFFFF);
-
-    if (opts->flags & FLAG_VERBOSE)
-        printf("PING %s (%s): %d data bytes, id 0x%04x = %d\n",
-               target, ip, opts->data_size,
-               g_ping_state.ping_id, g_ping_state.ping_id);
-    else
-        printf("PING %s (%s): %d data bytes\n", target, ip, opts->data_size);
-
-    struct sigaction sa;
-    sa.sa_handler = sigint_handler;
-    sa.sa_flags = 0;
-    sigemptyset(&sa.sa_mask);
-    sigaction(SIGINT, &sa, NULL);
-
-    sa.sa_handler = sigalrm_handler;
-    sigaction(SIGALRM, &sa, NULL);
+    initialize_ping_state(target);
+    print_ping_header(target, ip, opts);
+    setup_signal_handlers();
 
     ping_loop(sockfd, &dest_addr, ip, packet_size, opts);
 

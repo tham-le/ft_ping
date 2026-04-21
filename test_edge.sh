@@ -188,17 +188,18 @@ rm -f /tmp/ft_ping_noroot.txt
 echo ""
 echo "== Verbose flag edge cases =="
 
-# Test verbose doesn't change normal ping behavior (only adds ID to header)
-OUT_NORMAL=$(run_ping 2 127.0.0.1 | tail -n +2)  # Skip header
-OUT_VERBOSE=$(run_ping 2 -v 127.0.0.1 | tail -n +2)  # Skip header
-if [ "$OUT_NORMAL" = "$OUT_VERBOSE" ]; then
+# Test verbose doesn't change reply format (only adds ID to header)
+# Strip variable values (RTT, stats numbers) to compare structural format only
+NORMAL_FMT=$($PING -c 1 127.0.0.1 | tail -n +2 | sed 's/time=[0-9.]* ms//g; s/[0-9.]*\/[0-9.]*\/[0-9.]*\/[0-9.]*/X\/X\/X\/X/g')
+VERBOSE_FMT=$($PING -c 1 -v 127.0.0.1 | tail -n +2 | sed 's/time=[0-9.]* ms//g; s/[0-9.]*\/[0-9.]*\/[0-9.]*\/[0-9.]*/X\/X\/X\/X/g')
+if [ "$NORMAL_FMT" = "$VERBOSE_FMT" ]; then
     pass "Verbose: normal replies unchanged (except header)"
 else
-    fail "Verbose normal replies" "same content except header" "different content"
+    fail "Verbose normal replies" "same format except header" "different format"
 fi
 
 # Test verbose works with other flags
-OUT=$(run_ping 2 -v -c 1 -s 32 127.0.0.1)
+OUT=$($PING -v -c 1 -s 32 127.0.0.1)
 if echo "$OUT" | grep -qE "id 0x[0-9a-f]+ = [0-9]+" && echo "$OUT" | grep -q "icmp_seq=0"; then
     pass "Verbose: works with other flags (-c, -s)"
 else

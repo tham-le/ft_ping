@@ -19,6 +19,9 @@
 
 #define DEFAULT_DATA_SIZE 56
 #define MAX_PACKET_SIZE 65536
+#define PING_INTERVAL_SEC 1
+#define SOCKET_TIMEOUT_SEC 1
+#define FINAL_WAIT_TIMEOUT_SEC 2
 
 enum e_flags {
     FLAG_NONE    = 0,
