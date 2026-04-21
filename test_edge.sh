@@ -110,13 +110,8 @@ OUT=$($PING -s 2>&1); EXIT=$?
 if [ $EXIT -ne 0 ]; then pass "-s without value -> error"
 else fail "-s without value" "got exit $EXIT"; fi
 
-OUT=$($PING -w 2>&1); EXIT=$?
-if [ $EXIT -ne 0 ]; then pass "-w without value -> error"
-else fail "-w without value" "got exit $EXIT"; fi
-
-OUT=$($PING -W 2>&1); EXIT=$?
-if [ $EXIT -ne 0 ]; then pass "-W without value -> error"
-else fail "-W without value" "got exit $EXIT"; fi
+# -w and -W tests removed: not in our 5 bonus flags
+echo "SKIP -w and -W flags removed (keeping only 5 essential bonus flags)"
 
 OUT=$($PING -T 2>&1); EXIT=$?
 if [ $EXIT -ne 0 ]; then pass "-T without value -> error"

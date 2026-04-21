@@ -222,17 +222,9 @@ fi
 
 # -------------------------------------------
 echo ""
+# Test -w (deadline) removed: not in our 5 bonus flags
 echo "== 11. Bonus: -w (deadline) =="
-
-START=$(date +%s)
-OUT=$($PING -w 3 127.0.0.1 2>&1)
-END=$(date +%s)
-ELAPSED=$((END - START))
-if [ "$ELAPSED" -ge 2 ] && [ "$ELAPSED" -le 4 ]; then
-    pass "-w 3: exits after ~3 seconds (took ${ELAPSED}s)"
-else
-    fail "-w 3" "exit in ~3s" "took ${ELAPSED}s"
-fi
+echo "SKIP -w flag removed (keeping only 5 essential bonus flags)"
 
 # -------------------------------------------
 echo ""

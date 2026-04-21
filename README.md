@@ -27,13 +27,9 @@ Requires root privileges (raw ICMP sockets).
 | `-?, --help` | Show help |
 | `--usage` | Show short usage |
 | `-c N, --count=N` | Stop after N received replies |
-| `-w N, --timeout=N` | Stop after N seconds |
-| `-W N, --linger=N` | Set reply wait timeout to N seconds |
 | `-s N, --size=N` | Set ICMP payload size (default: 56) |
 | `--ttl=N` | Set IP Time To Live |
-| `-T N, --tos=N` | Set Type of Service |
 | `-n, --numeric` | Numeric output only |
-| `-r, --ignore-routing` | Bypass routing table |
 
 ## Examples
 
@@ -41,7 +37,7 @@ Requires root privileges (raw ICMP sockets).
 sudo ./ft_ping 127.0.0.1
 sudo ./ft_ping -c 5 google.com
 sudo ./ft_ping -v --ttl 1 google.com
-sudo ./ft_ping -s 100 -w 10 8.8.8.8
+sudo ./ft_ping -s 100 -n 8.8.8.8
 ```
 
 ## Tests
