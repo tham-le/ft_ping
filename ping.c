@@ -1,9 +1,5 @@
 #include "ft_ping.h"
 
-static volatile int g_running = 1;
-static volatile int g_send_now = 1;
-static uint16_t g_ping_id = 0;
-
 struct s_stats {
     int sent;
     int received;
@@ -14,16 +10,21 @@ struct s_stats {
     char *target;
 };
 
-static struct s_stats g_stats;
+static struct {
+    volatile int running;
+    volatile int send_now;
+    uint16_t ping_id;
+    struct s_stats stats;
+} g_ping_state = {1, 1, 0, {0}};
 
 static void sigint_handler(int sig) {
     (void)sig;
-    g_running = 0;
+    g_ping_state.running = 0;
 }
 
 static void sigalrm_handler(int sig) {
     (void)sig;
-    g_send_now = 1;
+    g_ping_state.send_now = 1;
 }
 
 static unsigned short checksum(void *data, int len) {
@@ -47,31 +48,31 @@ static double time_diff_ms(struct timeval *start, struct timeval *end) {
 }
 
 static void print_stats(void) {
-    printf("\n--- %s ping statistics ---\n", g_stats.target);
+    printf("\n--- %s ping statistics ---\n", g_ping_state.stats.target);
     int loss = 0;
-    if (g_stats.sent > 0)
-        loss = (int)(((g_stats.sent - g_stats.received) * 100) / g_stats.sent);
+    if (g_ping_state.stats.sent > 0)
+        loss = (int)(((g_ping_state.stats.sent - g_ping_state.stats.received) * 100) / g_ping_state.stats.sent);
     printf("%d packets transmitted, %d packets received, %d%% packet loss\n",
-           g_stats.sent, g_stats.received, loss);
-    if (g_stats.received > 0) {
-        double avg = g_stats.sum / g_stats.received;
-        double var = (g_stats.sum_sq / g_stats.received) - (avg * avg);
+           g_ping_state.stats.sent, g_ping_state.stats.received, loss);
+    if (g_ping_state.stats.received > 0) {
+        double avg = g_ping_state.stats.sum / g_ping_state.stats.received;
+        double var = (g_ping_state.stats.sum_sq / g_ping_state.stats.received) - (avg * avg);
         double stddev = sqrt(var < 0 ? 0 : var);
         printf("round-trip min/avg/max/stddev = %.3f/%.3f/%.3f/%.3f ms\n",
-               g_stats.min, avg, g_stats.max, stddev);
+               g_ping_state.stats.min, avg, g_ping_state.stats.max, stddev);
     }
 }
 
 static void update_stats(double rtt) {
-    int is_first = (g_stats.received == 0);
+    int is_first = (g_ping_state.stats.received == 0);
 
-    g_stats.received++;
-    g_stats.sum += rtt;
-    g_stats.sum_sq += rtt * rtt;
-    if (is_first || rtt < g_stats.min)
-        g_stats.min = rtt;
-    if (rtt > g_stats.max)
-        g_stats.max = rtt;
+    g_ping_state.stats.received++;
+    g_ping_state.stats.sum += rtt;
+    g_ping_state.stats.sum_sq += rtt * rtt;
+    if (is_first || rtt < g_ping_state.stats.min)
+        g_ping_state.stats.min = rtt;
+    if (rtt > g_ping_state.stats.max)
+        g_ping_state.stats.max = rtt;
 }
 
 static const char *icmp_error_str(int type, int code) {
@@ -132,7 +133,7 @@ static void send_ping(int sockfd, struct sockaddr_in *addr, int seq,
     struct icmphdr *icmp = (struct icmphdr *)packet;
     icmp->type = ICMP_ECHO;
     icmp->code = 0;
-    icmp->un.echo.id = htons(g_ping_id);
+    icmp->un.echo.id = htons(g_ping_state.ping_id);
     icmp->un.echo.sequence = htons(seq);
 
     char *payload = packet + sizeof(struct icmphdr);
@@ -150,7 +151,7 @@ static void send_ping(int sockfd, struct sockaddr_in *addr, int seq,
                (struct sockaddr *)addr, sizeof(*addr)) < 0) {
         perror("sendto");
     }
-    g_stats.sent++;
+    g_ping_state.stats.sent++;
 }
 
 
@@ -197,7 +198,7 @@ static void handle_icmp_error(ssize_t bytes, int ip_header_len,
     struct iphdr *orig_ip = (struct iphdr *)((char *)reply + sizeof(struct icmphdr));
     struct icmphdr *orig_icmp = (struct icmphdr *)((char *)orig_ip + (orig_ip->ihl * 4));
 
-    if (orig_icmp->un.echo.id != htons(g_ping_id))
+    if (orig_icmp->un.echo.id != htons(g_ping_state.ping_id))
         return;
 
     char from_ip[INET_ADDRSTRLEN];
@@ -239,7 +240,7 @@ static void recv_ping(int sockfd, const char *ip, struct s_options *opts) {
     struct icmphdr *reply = (struct icmphdr *)(recv_buf + ip_header_len);
 
     if (reply->type == ICMP_ECHOREPLY &&
-        reply->un.echo.id == htons(g_ping_id))
+        reply->un.echo.id == htons(g_ping_state.ping_id))
         handle_echo_reply(recv_buf, bytes, ip_hdr, reply, &recv_time, ip);
     else if (is_error_type(reply->type))
         handle_icmp_error(bytes, ip_header_len, reply, &recv_addr, opts);
@@ -252,18 +253,18 @@ static void ping_loop(int sockfd, struct sockaddr_in *dest_addr,
 
     gettimeofday(&last_send_time, NULL);
 
-    while (g_running) {
-        int count_reached = (opts->count > 0 && g_stats.sent >= opts->count);
+    while (g_ping_state.running) {
+        int count_reached = (opts->count > 0 && g_ping_state.stats.sent >= opts->count);
 
-        if (g_send_now && !count_reached) {
-            g_send_now = 0;
+        if (g_ping_state.send_now && !count_reached) {
+            g_ping_state.send_now = 0;
             send_ping(sockfd, dest_addr, seq++, packet_size);
             gettimeofday(&last_send_time, NULL);
             alarm(1);
         }
         recv_ping(sockfd, ip, opts);
         if (count_reached) {
-            if (g_stats.received >= g_stats.sent)
+            if (g_ping_state.stats.received >= g_ping_state.stats.sent)
                 break;
             struct timeval now;
             gettimeofday(&now, NULL);
@@ -325,14 +326,14 @@ int ping(char *target, struct s_options *opts) {
     char ip[INET_ADDRSTRLEN];
     inet_ntop(AF_INET, &dest_addr.sin_addr, ip, INET_ADDRSTRLEN);
 
-    memset(&g_stats, 0, sizeof(g_stats));
-    g_stats.target = target;
-    g_ping_id = (uint16_t)(getpid() & 0xFFFF);
+    memset(&g_ping_state.stats, 0, sizeof(g_ping_state.stats));
+    g_ping_state.stats.target = target;
+    g_ping_state.ping_id = (uint16_t)(getpid() & 0xFFFF);
 
     if (opts->flags & FLAG_VERBOSE)
         printf("PING %s (%s): %d data bytes, id 0x%04x = %d\n",
                target, ip, opts->data_size,
-               g_ping_id, g_ping_id);
+               g_ping_state.ping_id, g_ping_state.ping_id);
     else
         printf("PING %s (%s): %d data bytes\n", target, ip, opts->data_size);
 
@@ -349,5 +350,5 @@ int ping(char *target, struct s_options *opts) {
 
     print_stats();
     close(sockfd);
-    return g_stats.received > 0 ? 0 : 1;
+    return g_ping_state.stats.received > 0 ? 0 : 1;
 }
