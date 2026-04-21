@@ -27,6 +27,7 @@ enum e_flags {
     FLAG_NONE    = 0,
     FLAG_VERBOSE = 1 << 0,
     FLAG_NUMERIC = 1 << 1,
+    FLAG_QUIET   = 1 << 2,
 };
 
 struct s_options {

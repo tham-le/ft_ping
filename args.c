@@ -1,7 +1,7 @@
 #include "ft_ping.h"
 
 static void usage(void) {
-    printf("Usage: ft_ping [-nv?] [-c NUMBER] [-s NUMBER] [--ttl=N]\n"
+    printf("Usage: ft_ping [-nqv?] [-c NUMBER] [-s NUMBER] [--ttl=N]\n"
            "            [--help] [--usage] HOST\n");
     exit(0);
 }
@@ -12,6 +12,7 @@ static void help(void) {
            " Options:\n\n"
            "  -c, --count=NUMBER       stop after sending NUMBER packets\n"
            "  -n, --numeric            do not resolve host addresses\n"
+           "  -q, --quiet              quiet output (only summary)\n"
            "      --ttl=N              specify N as time-to-live\n"
            "  -v, --verbose            verbose output\n"
            "  -s, --size=NUMBER        send NUMBER data octets\n\n"
@@ -64,6 +65,8 @@ char *parse_arguments(int argc, char *argv[], struct s_options *opts) {
             opts->flags |= FLAG_VERBOSE;
         } else if (strcmp(argv[i], "-n") == 0 || strcmp(argv[i], "--numeric") == 0) {
             opts->flags |= FLAG_NUMERIC;
+        } else if (strcmp(argv[i], "-q") == 0 || strcmp(argv[i], "--quiet") == 0) {
+            opts->flags |= FLAG_QUIET;
         } else if (strcmp(argv[i], "--ttl") == 0) {
             if (parse_int_arg(argv, i, argc, argv[i], &opts->ttl) < 0)
                 exit(EX_USAGE);

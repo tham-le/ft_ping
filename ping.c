@@ -165,7 +165,7 @@ static int is_error_type(int type) {
 static void handle_echo_reply(char *recv_buf, ssize_t bytes,
                               struct iphdr *ip_hdr, struct icmphdr *reply,
                               struct timeval *recv_time,
-                              const char *ip) {
+                              const char *ip, struct s_options *opts) {
     int ip_header_len = ip_hdr->ihl * 4;
     int icmp_payload = bytes - ip_header_len - (int)sizeof(struct icmphdr);
     int has_rtt = icmp_payload >= (int)sizeof(struct timeval);
@@ -177,6 +177,9 @@ static void handle_echo_reply(char *recv_buf, ssize_t bytes,
         rtt = time_diff_ms(send_time, recv_time);
     }
     update_stats(rtt);
+
+    if (opts->flags & FLAG_QUIET)
+        return;
 
     if (has_rtt) {
         printf("%ld bytes from %s: icmp_seq=%d ttl=%d time=%.3f ms\n",
@@ -241,7 +244,7 @@ static void recv_ping(int sockfd, const char *ip, struct s_options *opts) {
 
     if (reply->type == ICMP_ECHOREPLY &&
         reply->un.echo.id == htons(g_ping_state.ping_id))
-        handle_echo_reply(recv_buf, bytes, ip_hdr, reply, &recv_time, ip);
+        handle_echo_reply(recv_buf, bytes, ip_hdr, reply, &recv_time, ip, opts);
     else if (is_error_type(reply->type))
         handle_icmp_error(bytes, ip_header_len, reply, &recv_addr, opts);
 }
