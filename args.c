@@ -23,14 +23,26 @@ static int parse_int_arg(char *argv[], int i, int argc, const char *name, int *v
         fprintf(stderr, "ft_ping: option '%s' requires an argument\n", name);
         return -1;
     }
-    *value = atoi(argv[i + 1]);
+    char *endptr;
+    long val = strtol(argv[i + 1], &endptr, 10);
+    if (*endptr != '\0' || val < 0 || val > INT_MAX) {
+        fprintf(stderr, "ft_ping: invalid argument for '%s': %s\n", name, argv[i + 1]);
+        return -1;
+    }
+    *value = (int)val;
     return 0;
 }
 
 static int parse_long_opt(const char *arg, const char *prefix, int *value) {
     size_t len = strlen(prefix);
     if (strncmp(arg, prefix, len) == 0 && arg[len] == '=') {
-        *value = atoi(arg + len + 1);
+        char *endptr;
+        long val = strtol(arg + len + 1, &endptr, 10);
+        if (*endptr != '\0' || val < 0 || val > INT_MAX) {
+            fprintf(stderr, "ft_ping: invalid value for %s: %s\n", prefix, arg + len + 1);
+            return -1;
+        }
+        *value = (int)val;
         return 1;
     }
     return 0;
@@ -39,6 +51,7 @@ static int parse_long_opt(const char *arg, const char *prefix, int *value) {
 
 char *parse_arguments(int argc, char *argv[], struct s_options *opts) {
     char *target = NULL;
+    int ret;
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-?") == 0) {
@@ -51,7 +64,8 @@ char *parse_arguments(int argc, char *argv[], struct s_options *opts) {
             opts->flags |= FLAG_VERBOSE;
         } else if (strcmp(argv[i], "-n") == 0 || strcmp(argv[i], "--numeric") == 0) {
             opts->flags |= FLAG_NUMERIC;
-        } else if (parse_long_opt(argv[i], "--ttl", &opts->ttl)) {
+        } else if ((ret = parse_long_opt(argv[i], "--ttl", &opts->ttl)) != 0) {
+            if (ret < 0) exit(EX_USAGE);
             continue;
         } else if (strcmp(argv[i], "--ttl") == 0) {
             if (parse_int_arg(argv, i, argc, "--ttl", &opts->ttl) < 0)
@@ -61,13 +75,15 @@ char *parse_arguments(int argc, char *argv[], struct s_options *opts) {
             if (parse_int_arg(argv, i, argc, argv[i], &opts->count) < 0)
                 exit(EX_USAGE);
             i++;
-        } else if (parse_long_opt(argv[i], "--count", &opts->count)) {
+        } else if ((ret = parse_long_opt(argv[i], "--count", &opts->count)) != 0) {
+            if (ret < 0) exit(EX_USAGE);
             continue;
         } else if (strcmp(argv[i], "-s") == 0 || strcmp(argv[i], "--size") == 0) {
             if (parse_int_arg(argv, i, argc, argv[i], &opts->data_size) < 0)
                 exit(EX_USAGE);
             i++;
-        } else if (parse_long_opt(argv[i], "--size", &opts->data_size)) {
+        } else if ((ret = parse_long_opt(argv[i], "--size", &opts->data_size)) != 0) {
+            if (ret < 0) exit(EX_USAGE);
             continue;
         } else if (argv[i][0] == '-') {
             fprintf(stderr, "ft_ping: invalid option -- '%s'\n", argv[i] + 1);

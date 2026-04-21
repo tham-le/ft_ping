@@ -6,6 +6,7 @@
 #include <string.h>
 #include <errno.h>
 #include <signal.h>
+#include <limits.h>
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <arpa/inet.h>
