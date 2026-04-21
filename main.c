@@ -83,102 +83,110 @@ static int parse_ip_timestamp(const char *str) {
     return -1;
 }
 
-int main(int argc, char *argv[]) {
+static char *parse_arguments(int argc, char *argv[], struct s_options *opts) {
     char *target = NULL;
-    struct s_options opts;
-    memset(&opts, 0, sizeof(opts));
-    opts.data_size = DEFAULT_DATA_SIZE;
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-?") == 0) {
             help();
-            return 0;
+            exit(0);
         } else if (strcmp(argv[i], "--usage") == 0) {
             usage();
-            return 0;
+            exit(0);
         } else if (strcmp(argv[i], "-v") == 0 || strcmp(argv[i], "--verbose") == 0) {
-            opts.flags |= FLAG_VERBOSE;
+            opts->flags |= FLAG_VERBOSE;
         } else if (strcmp(argv[i], "-n") == 0 || strcmp(argv[i], "--numeric") == 0) {
-            opts.flags |= FLAG_NUMERIC;
+            opts->flags |= FLAG_NUMERIC;
         } else if (strcmp(argv[i], "-r") == 0 || strcmp(argv[i], "--ignore-routing") == 0) {
-            opts.flags |= FLAG_ROUTE;
+            opts->flags |= FLAG_ROUTE;
         } else if (strcmp(argv[i], "-f") == 0 || strcmp(argv[i], "--flood") == 0) {
-            opts.flags |= FLAG_FLOOD;
-        } else if (parse_long_opt(argv[i], "--ttl", &opts.ttl)) {
+            opts->flags |= FLAG_FLOOD;
+        } else if (parse_long_opt(argv[i], "--ttl", &opts->ttl)) {
             continue;
         } else if (strcmp(argv[i], "--ttl") == 0) {
-            if (parse_int_arg(argv, i, argc, "--ttl", &opts.ttl) < 0)
-                return EX_USAGE;
+            if (parse_int_arg(argv, i, argc, "--ttl", &opts->ttl) < 0)
+                exit(EX_USAGE);
             i++;
         } else if (strcmp(argv[i], "-c") == 0 || strcmp(argv[i], "--count") == 0) {
-            if (parse_int_arg(argv, i, argc, argv[i], &opts.count) < 0)
-                return EX_USAGE;
+            if (parse_int_arg(argv, i, argc, argv[i], &opts->count) < 0)
+                exit(EX_USAGE);
             i++;
-        } else if (parse_long_opt(argv[i], "--count", &opts.count)) {
+        } else if (parse_long_opt(argv[i], "--count", &opts->count)) {
             continue;
         } else if (strcmp(argv[i], "-w") == 0 || strcmp(argv[i], "--timeout") == 0) {
-            if (parse_int_arg(argv, i, argc, argv[i], &opts.deadline) < 0)
-                return EX_USAGE;
+            if (parse_int_arg(argv, i, argc, argv[i], &opts->deadline) < 0)
+                exit(EX_USAGE);
             i++;
-        } else if (parse_long_opt(argv[i], "--timeout", &opts.deadline)) {
+        } else if (parse_long_opt(argv[i], "--timeout", &opts->deadline)) {
             continue;
         } else if (strcmp(argv[i], "-W") == 0 || strcmp(argv[i], "--linger") == 0) {
-            if (parse_int_arg(argv, i, argc, argv[i], &opts.timeout) < 0)
-                return EX_USAGE;
+            if (parse_int_arg(argv, i, argc, argv[i], &opts->timeout) < 0)
+                exit(EX_USAGE);
             i++;
-        } else if (parse_long_opt(argv[i], "--linger", &opts.timeout)) {
+        } else if (parse_long_opt(argv[i], "--linger", &opts->timeout)) {
             continue;
         } else if (strcmp(argv[i], "-s") == 0 || strcmp(argv[i], "--size") == 0) {
-            if (parse_int_arg(argv, i, argc, argv[i], &opts.data_size) < 0)
-                return EX_USAGE;
+            if (parse_int_arg(argv, i, argc, argv[i], &opts->data_size) < 0)
+                exit(EX_USAGE);
             i++;
-        } else if (parse_long_opt(argv[i], "--size", &opts.data_size)) {
+        } else if (parse_long_opt(argv[i], "--size", &opts->data_size)) {
             continue;
         } else if (strcmp(argv[i], "-T") == 0 || strcmp(argv[i], "--tos") == 0) {
-            if (parse_int_arg(argv, i, argc, argv[i], &opts.tos) < 0)
-                return EX_USAGE;
+            if (parse_int_arg(argv, i, argc, argv[i], &opts->tos) < 0)
+                exit(EX_USAGE);
             i++;
-        } else if (parse_long_opt(argv[i], "--tos", &opts.tos)) {
+        } else if (parse_long_opt(argv[i], "--tos", &opts->tos)) {
             continue;
         } else if (strcmp(argv[i], "-l") == 0 || strcmp(argv[i], "--preload") == 0) {
-            if (parse_int_arg(argv, i, argc, argv[i], &opts.preload) < 0)
-                return EX_USAGE;
+            if (parse_int_arg(argv, i, argc, argv[i], &opts->preload) < 0)
+                exit(EX_USAGE);
             i++;
-        } else if (parse_long_opt(argv[i], "--preload", &opts.preload)) {
+        } else if (parse_long_opt(argv[i], "--preload", &opts->preload)) {
             continue;
         } else if (strcmp(argv[i], "-p") == 0 || strcmp(argv[i], "--pattern") == 0) {
             char *pat_str;
             if (parse_str_arg(argv, i, argc, argv[i], &pat_str) < 0)
-                return EX_USAGE;
-            opts.pattern_len = parse_pattern(pat_str, opts.pattern, MAX_PATTERN_LEN);
-            if (opts.pattern_len < 0)
-                return EX_USAGE;
+                exit(EX_USAGE);
+            opts->pattern_len = parse_pattern(pat_str, opts->pattern, MAX_PATTERN_LEN);
+            if (opts->pattern_len < 0)
+                exit(EX_USAGE);
             i++;
         } else if (strncmp(argv[i], "--ip-timestamp=", sizeof("--ip-timestamp=") - 1) == 0) {
-            opts.ip_timestamp = parse_ip_timestamp(argv[i] + sizeof("--ip-timestamp=") - 1);
-            if (opts.ip_timestamp < 0)
-                return EX_USAGE;
+            opts->ip_timestamp = parse_ip_timestamp(argv[i] + sizeof("--ip-timestamp=") - 1);
+            if (opts->ip_timestamp < 0)
+                exit(EX_USAGE);
         } else if (strcmp(argv[i], "--ip-timestamp") == 0) {
             char *ts_str;
             if (parse_str_arg(argv, i, argc, "--ip-timestamp", &ts_str) < 0)
-                return EX_USAGE;
-            opts.ip_timestamp = parse_ip_timestamp(ts_str);
-            if (opts.ip_timestamp < 0)
-                return EX_USAGE;
+                exit(EX_USAGE);
+            opts->ip_timestamp = parse_ip_timestamp(ts_str);
+            if (opts->ip_timestamp < 0)
+                exit(EX_USAGE);
             i++;
         } else if (argv[i][0] == '-') {
             fprintf(stderr, "ft_ping: invalid option -- '%s'\n", argv[i] + 1);
             fprintf(stderr, "Try 'ft_ping --help' or 'ft_ping --usage' for more information.\n");
-            return EX_USAGE;
+            exit(EX_USAGE);
         } else {
             if (target == NULL)
                 target = argv[i];
         }
     }
+
     if (target == NULL) {
         fprintf(stderr, "ft_ping: missing host operand\n");
         fprintf(stderr, "Try 'ft_ping --help' or 'ft_ping --usage' for more information.\n");
-        return EX_USAGE;
+        exit(EX_USAGE);
     }
+
+    return target;
+}
+
+int main(int argc, char *argv[]) {
+    struct s_options opts;
+    memset(&opts, 0, sizeof(opts));
+    opts.data_size = DEFAULT_DATA_SIZE;
+
+    char *target = parse_arguments(argc, argv, &opts);
     return ping(target, &opts);
 }
